@@ -1,7 +1,7 @@
 import hashlib
 import re
 from pathlib import Path
-import fitz  # PyMuPDF
+import pymupdf  # Menggunakan import pymupdf terbaru (tanpa warning)
 from docx import Document
 
 def calculate_sha256(file_path: Path) -> str:
@@ -13,40 +13,51 @@ def calculate_sha256(file_path: Path) -> str:
     return sha256.hexdigest()
 
 def sanitize_filename(title: str, max_length: int = 100) -> str:
-    """Membersihkan teks judul agar aman dijadikan nama file di Linux/Windows."""
-    # Ganti enter/tab/spasi berlebih menjadi satu spasi
+    """Membersihkan teks judul agar aman dijadikan nama file."""
     clean = re.sub(r'\s+', ' ', title).strip()
-    # Hapus karakter ilegal untuk nama file: / \ : * ? " < > |
     clean = re.sub(r'[\\/*?:"<>|]', '', clean)
-    # Potong jika terlalu panjang
     if len(clean) > max_length:
         clean = clean[:max_length].rstrip()
     return clean
 
 def extract_pdf_title(file_path: Path) -> str | None:
-    """Mencari judul PDF berdasarkan ukuran font terbesar di halaman pertama."""
+    """Mencari judul PDF berdasarkan teks horizontal dengan font terbesar di bagian atas halaman 1."""
     try:
-        with fitz.open(file_path) as doc:
+        with pymupdf.open(file_path) as doc:
             if len(doc) == 0:
                 return None
 
-            # 1. Coba cari teks dengan ukuran font terbesar di halaman pertama
             page = doc[0]
+            page_height = page.rect.height
             blocks = page.get_text("dict")["blocks"]
             
             max_font_size = 0
             title_spans = []
 
+            # Pola teks sampah/watermark yang harus diabaikan
+            ignore_patterns = re.compile(r'^(arxiv:|doi:|http|www\.|issn|vol\.|volume\s+\d)', re.IGNORECASE)
+
             for block in blocks:
                 if "lines" not in block:
                     continue
                 for line in block["lines"]:
+                    # 1. Abaikan teks vertikal/miring (seperti watermark samping arXiv)
+                    # Teks horizontal normal memiliki vektor arah (1.0, 0.0)
+                    dir_x, dir_y = line.get("dir", (1.0, 0.0))
+                    if round(dir_x, 1) != 1.0 or round(dir_y, 1) != 0.0:
+                        continue
+
                     for span in line["spans"]:
                         text = span["text"].strip()
                         size = round(span["size"], 1)
-                        # Abaikan teks terlalu pendek (misal nomor halaman atau simbol)
-                        if len(text) < 4:
+                        y_pos = span["bbox"][1]  # Koordinat vertikal dari atas halaman
+
+                        # 2. Abaikan teks terlalu pendek, berada di bagian bawah halaman, atau cocok pola sampah
+                        if len(text) < 4 or y_pos > (page_height * 0.45):
                             continue
+                        if ignore_patterns.match(text):
+                            continue
+
                         if size > max_font_size:
                             max_font_size = size
                             title_spans = [text]
@@ -58,7 +69,7 @@ def extract_pdf_title(file_path: Path) -> str | None:
                 if len(candidate) >= 5:
                     return sanitize_filename(candidate)
 
-            # 2. Fallback ke metadata title jika ekstraksi font gagal
+            # Fallback ke metadata title jika ekstraksi font gagal
             meta_title = doc.metadata.get("title", "").strip()
             if meta_title and len(meta_title) >= 5:
                 return sanitize_filename(meta_title)
@@ -89,5 +100,4 @@ def get_document_title(file_path: Path) -> str:
     elif ext == ".docx":
         extracted = extract_docx_title(file_path)
 
-    # Jika berhasil dapat judul yang valid, gunakan itu; jika tidak, pakai nama asli
     return extracted if extracted else sanitize_filename(file_path.stem)
