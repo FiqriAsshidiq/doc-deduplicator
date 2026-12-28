@@ -1,0 +1,6 @@
+venv/
+__pycache__/
+*.pyc
+documents.db
+.DS_Store
+ven/
