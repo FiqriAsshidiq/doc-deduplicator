@@ -6,6 +6,7 @@ from watchdog.observers import Observer
 from watchdog.events import FileSystemEventHandler
 
 import database
+import os_utils
 
 SERVICE_NAME = "doc-deduplicator.service"
 TARGET_DIR = Path.home() / "Downloads" / "Dokumen_Tersimpan"
@@ -177,7 +178,6 @@ class DashboardApp:
             database.delete_document_record(doc["id"])
             self.load_documents()
 
-
     def _start_folder_watcher(self):
         """Memantau folder Dokumen_Tersimpan selama jendela Dashboard terbuka."""
         TARGET_DIR.mkdir(parents=True, exist_ok=True)
@@ -190,6 +190,33 @@ class DashboardApp:
             self._observer.stop()
             self._observer.join()
         self.root.destroy()
+
+    def refresh_service_status(self):
+        """Mengecek apakah background service sedang aktif (Linux & Windows)."""
+        is_active, status = os_utils.get_service_status()
+        if is_active:
+            self.lbl_status.config(text="Status: ● AKTIF (Memantau Downloads)", foreground="#15803d")
+        else:
+            self.lbl_status.config(text=f"Status: ○ NONAKTIF ({status})", foreground="#b91c1c")
+
+    def _control_service(self, action: str):
+        """Menjalankan start/stop/restart pada background service (Linux & Windows)."""
+        os_utils.control_service(action)
+        self.root.after(600, self.refresh_service_status)
+
+    def _open_selected_file(self):
+        doc = self._get_selected_doc()
+        if not doc:
+            return
+        file_path = Path(doc["saved_path"])
+        if file_path.exists():
+            os_utils.open_path(file_path)
+        else:
+            messagebox.showwarning("File Hilang", f"File fisik sudah tidak ditemukan di:\n{file_path}")
+
+    def _open_target_folder(self):
+        TARGET_DIR.mkdir(parents=True, exist_ok=True)
+        os_utils.open_path(TARGET_DIR)
 
 if __name__ == "__main__":
     database.init_db()

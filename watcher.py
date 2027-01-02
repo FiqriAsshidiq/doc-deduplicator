@@ -8,6 +8,7 @@ import api_server
 import database
 import dialog
 import extractor
+import os_utils
 
 ALLOWED_EXTENSIONS = {".pdf", ".docx"}
 TEMP_EXTENSIONS = {".crdownload", ".part", ".tmp"}
@@ -48,10 +49,10 @@ class DownloadHandler(FileSystemEventHandler):
     def _notify_desktop(self, title: str, message: str):
         """Menampilkan notifikasi pasif desktop Ubuntu (notify-send)."""
         try:
-            subprocess.run(
-                ["notify-send", "-a", "Doc-Deduplicator", "-i", "document-save", title, message],
-                check=False
-            )
+            os_utils.send_notification(
+            "Dokumen Baru Disimpan",
+            f"Tersimpan sebagai: {target_path.name}"
+        )
         except Exception:
             pass
 

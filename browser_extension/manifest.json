@@ -3,6 +3,10 @@
   "name": "Doc-Deduplicator Companion",
   "version": "3.0",
   "description": "Mencegah unduhan dokumen duplikat (.pdf/.docx) sebelum selesai diunduh dengan terhubung ke Doc-Deduplicator Desktop.",
+  "icons": {
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
   "permissions": [
     "downloads",
     "notifications",
